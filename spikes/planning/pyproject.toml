@@ -9,5 +9,10 @@ dependencies = [
   "langchain>=1,<2",
 ]
 
+[project.optional-dependencies]
+online = [
+    "langchain-openai>=1,<2",
+]
+
 [dependency-groups]
 dev = ["pytest>=8,<10"]

@@ -14,15 +14,18 @@ from langgraph.prebuilt import ToolNode
 from pydantic import PrivateAttr
 
 from contracts import Plan, Rule, context, load_skill
+from pilot import TASKS, replay_tasks, validate_pilot
 
-RULES = {
+CHECK_IN = {
     "dev-01": "同一活动日重复签到只增加一次奖励。",
     "dev-02": "同日满足两类奖励条件，能否叠加待产品确认。",
     "dev-03": "补签改以服务器收到时间为准，过期请求拒绝。",
     "dev-04": "扣道具失败不发奖。",
     "dev-05": "重复补发同一权益仅到账一次。",
 }
-SKILLS = {"check-in": Path(__file__).parent / "skills/check-in/SKILL.md"}
+RULES = {**CHECK_IN, **TASKS}
+SKILLS = {name: Path(__file__).parent / "skills" / name / "SKILL.md"
+          for name in ("check-in", "development")}
 
 
 class Replay(BaseChatModel):
@@ -49,10 +52,12 @@ class Replay(BaseChatModel):
             rule = messages[-1].content
             if rule != RULES[self.case]:
                 raise ValueError("unexpected rule")
-            plan = {"case": self.case, "tasks": [
-                {"id": "check", "owner": "qa", "depends_on": [],
-                 "deliverable": "测试用例", "acceptance": rule}
-            ]}
+            if self.case in TASKS:
+                tasks = replay_tasks(self.case)
+            else:
+                tasks = [{"id": "check", "owner": "qa", "depends_on": [],
+                          "deliverable": "测试用例", "acceptance": rule}]
+            plan = {"case": self.case, "tasks": tasks}
             if self.case == "dev-02":
                 plan["tasks"][0]["depends_on"] = ["clarify"]
                 plan["tasks"].insert(0, {
@@ -119,28 +124,32 @@ def validate_result(case, messages, reads):
         product = {t.id for t in plan.tasks if t.owner == "product"}
         if any(not product.intersection(t.depends_on) for t in qa):
             raise ValueError("QA must depend on product clarification")
+    if case in TASKS:
+        validate_pilot(plan)
     return plan
 
 
 def run(builder, case, *, model: BaseChatModel | None = None):
     if case not in RULES:
-        raise ValueError("unknown synthetic case")
+        raise ValueError("unknown public case")
     reads = []
 
     @tool
     def read_rule(case: str) -> str:
-        """Read one authorized synthetic rule."""
+        """Read one assigned public task."""
         if reads or case != assigned:
             raise PermissionError("read outside assigned task")
         reads.append(case)
-        return context("demo", Rule("demo", "v2", RULES[case]), [])["rule"]
+        project = "starweave" if case in TASKS else "demo"
+        return context(project, Rule(project, "v1", RULES[case]), [])["rule"]
 
     assigned = case
     if model is None:
         model = Replay(case=case)
+    skill = "development" if case in TASKS else "check-in"
     prompt = (
-        load_skill(SKILLS, {"check-in"}, "check-in") + "\n案例 " + case
-        + "。只调用一次 read_rule，参数为当前案例号。叠加条件未定时，QA 任务必须直接依赖产品澄清任务。"
+        load_skill(SKILLS, {skill}, skill) + "\n案例 " + case
+        + "。只调用一次 read_rule，参数为当前案例号。"
         + "第二轮只输出符合以下 JSON Schema 的计划，不加代码围栏。\n"
         + json.dumps(Plan.model_json_schema(), ensure_ascii=False)
     )
@@ -156,6 +165,6 @@ def run(builder, case, *, model: BaseChatModel | None = None):
 
 if __name__ == "__main__":
     for builder in (custom, deep):
-        for case in RULES:
+        for case in TASKS:
             plan, trace, elapsed = run(builder, case)
             print(builder.__name__, case, trace, elapsed, "ms")
