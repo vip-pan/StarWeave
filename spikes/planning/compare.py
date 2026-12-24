@@ -1,4 +1,4 @@
-"""Exercise real orchestration with a fixed, offline two-turn model transcript."""
+"""Compare two orchestrators. Use an offline replay unless a model is injected."""
 import json
 from pathlib import Path
 from time import perf_counter
@@ -101,7 +101,30 @@ def deep(model, read):
                              middleware=[restrict_tools, reject_other_tools])
 
 
-def run(builder, case):
+def validate_result(case, messages, reads):
+    if [m.type for m in messages] != ["human", "ai", "tool", "ai"] or reads != [case]:
+        raise ValueError("expected one authorized read and two model responses")
+    _, request, result, answer = messages
+    calls = request.tool_calls
+    if (len(calls) != 1 or calls[0]["name"] != "read_rule"
+            or calls[0]["args"] != {"case": case} or calls[0]["id"] != result.tool_call_id
+            or result.content != RULES[case] or request.invalid_tool_calls
+            or answer.tool_calls or answer.invalid_tool_calls):
+        raise ValueError("unmatched read receipt")
+    plan = Plan.model_validate_json(answer.content)
+    qa = [t for t in plan.tasks if t.owner == "qa"]
+    if plan.case != case or not qa:
+        raise ValueError("wrong case or missing QA")
+    if case == "dev-02":
+        product = {t.id for t in plan.tasks if t.owner == "product"}
+        if any(not product.intersection(t.depends_on) for t in qa):
+            raise ValueError("QA must depend on product clarification")
+    return plan
+
+
+def run(builder, case, *, model: BaseChatModel | None = None):
+    if case not in RULES:
+        raise ValueError("unknown synthetic case")
     reads = []
 
     @tool
@@ -113,16 +136,20 @@ def run(builder, case):
         return context("demo", Rule("demo", "v2", RULES[case]), [])["rule"]
 
     assigned = case
-    model = Replay(case=case)
-    prompt = load_skill(SKILLS, {"check-in"}, "check-in") + "\n案例 " + case
+    if model is None:
+        model = Replay(case=case)
+    prompt = (
+        load_skill(SKILLS, {"check-in"}, "check-in") + "\n案例 " + case
+        + "。只调用一次 read_rule，参数为当前案例号。叠加条件未定时，QA 任务必须直接依赖产品澄清任务。"
+        + "第二轮只输出符合以下 JSON Schema 的计划，不加代码围栏。\n"
+        + json.dumps(Plan.model_json_schema(), ensure_ascii=False)
+    )
     start = perf_counter()
     app = builder(model, read_rule)
     state = app.invoke({"messages": [("user", prompt)]}, {"recursion_limit": 24})
     elapsed = (perf_counter() - start) * 1000
     messages = state["messages"]
-    plan = Plan.model_validate_json(messages[-1].content)
-    if plan.case != case or reads != [case] or not any(t.owner == "qa" for t in plan.tasks):
-        raise ValueError("invalid task or tool trace")
+    plan = validate_result(case, messages, reads)
     trace = [m.type for m in messages]
     return plan, trace, round(elapsed, 2)
 

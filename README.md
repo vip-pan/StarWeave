@@ -6,17 +6,20 @@
 
 - [立项启动记录](docs/START.md) — 目标、人员投入、阶段计划及待决事项
 - [P0 看板](docs/P0.md) — W1 / W2 工作与验收证据
+- [P0 验证报告](docs/P0-report.md) — 合成基线、编排对照、审批与权限测试、复现步骤
 - [限时签到试点](eval/check-in.md) — 合成开发案例与留出评测要求
 - [技术选型与恢复实验](docs/ADR-0001.md) — 复用与自研边界、实测结果及限制
+- [测试接入决策](docs/ADR-0002.md) — P0 使用 GitHub Actions + pytest，P2 接入 TestPlanIt
 
-## 复现第一个实验
+## 复现 P0 测试
 
 需安装 uv 和可用的本地 Docker。首次运行会下载锁定的 Python 依赖和 PostgreSQL 16 Alpine 镜像。测试只使用临时数据库，模拟外部服务，无需模型密钥或业务凭据。
 
 ~~~sh
-cd spikes/recovery
-uv run --locked pytest -q
+bash scripts/run-p0.sh
 ~~~
+
+在仓库根目录运行，三组 JUnit XML 写入 `reports/p0/`。从 [GitHub Actions](https://github.com/vip-pan/StarWeave/actions/workflows/p0.yml) 按提交查运行记录，报告保留 14 天。
 
 ## 协作约定
 

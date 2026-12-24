@@ -93,3 +93,29 @@ def test_bound_approval(field):
     gate.consume(DRAFT)
     with pytest.raises(PermissionError):
         gate.consume(DRAFT)
+
+
+class InvalidResponse(Replay):
+    """Read the assigned rule, then deliberately supply an untrustworthy reply."""
+    fault: str
+
+    def _generate(self, messages, **kwargs):
+        response = super()._generate(messages, **kwargs)
+        if self._calls == 2:
+            message = response.generations[0].message
+            plan = Plan.model_validate_json(message.content)
+            if self.fault == "skip_clarification":
+                plan.tasks[-1].depends_on.clear()
+            elif self.fault == "wrong_case":
+                plan.case = "dev-05"
+            elif self.fault == "missing_qa":
+                plan.tasks[-1].owner = "dev"
+            message.content = plan.model_dump_json()
+        return response
+
+
+@pytest.mark.parametrize("builder", [custom, deep])
+@pytest.mark.parametrize("fault", ["skip_clarification", "wrong_case", "missing_qa"])
+def test_untrusted_model(builder, fault):
+    with pytest.raises(ValueError, match="wrong case or missing QA|must depend on product"):
+        run(builder, "dev-02", model=InvalidResponse(case="dev-02", fault=fault))
