@@ -1,10 +1,12 @@
 # 星织 StarWeave
 
-面向专业团队的智能体构建与协作基座。首个产品是研发 Super Agent Team，首个试点是 StarWeave 自身研发。QA 先独立试用，随后逐步接入产品、研发、审阅与调度角色。
+面向专业团队的智能体构建与协作基座。两条产品主线复用 StarWeave Core。研发 Super Agent Team 以本仓库为首个试点，QA 负责交付自测。Evaluation Agent Team 独立复跑并提出验收建议，最终由人签署。
 
 **当前状态**　P0 立项准备与技术预研。尚无可供生产使用的 Core 或 SDK。
 
 - [立项启动记录](docs/START.md) — 目标、人员投入、阶段计划及待决事项
+- [两条主线的职责与隔离](docs/ADR-0003.md) — 角色权限、交接、校准与暂停条件
+- [公开交接演练](spikes/evaluation/README.md) · [独立留出流程](eval/holdout.md)
 - [P0 看板](docs/P0.md) — W1 / W2 工作与验收证据
 - [P0 验证报告](docs/P0-report.md) — 合成基线、编排对照、审批与权限测试、复现步骤
 - [自身研发试点](eval/development.md) — 5 条开发任务、独立验收与留出集边界
@@ -20,7 +22,7 @@
 bash scripts/run-p0.sh
 ~~~
 
-在仓库根目录运行，三组 JUnit XML 写入 `reports/p0/`。从 [GitHub Actions](https://github.com/vip-pan/StarWeave/actions/workflows/p0.yml) 按提交查运行记录，报告保留 14 天。
+在仓库根目录运行，四组 JUnit XML 写入 `reports/p0/`。从 [GitHub Actions](https://github.com/vip-pan/StarWeave/actions/workflows/p0.yml) 按提交查运行记录，报告保留 14 天。
 
 ## 协作约定
 
