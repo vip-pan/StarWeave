@@ -23,4 +23,5 @@ run_suite() {
 run_suite synthetic planning eval/test_synthetic.py
 run_suite planning planning spikes/planning
 run_suite recovery recovery spikes/recovery
+run_suite evaluation planning spikes/evaluation
 exit "$status"
