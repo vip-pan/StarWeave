@@ -1,0 +1,11 @@
+# Internal planning material and evaluation inputs stay local.
+/docs/internal/
+/eval/private/
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.DS_Store
